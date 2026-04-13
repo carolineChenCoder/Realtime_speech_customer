@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m venv .venv)",
+      "Bash(.venv/bin/python -m pip install -e '.[dev]')",
+      "Bash(docker info:*)",
+      "Bash(make services-up:*)",
+      "Bash(make backend-dev:*)",
+      "Bash(echo \"backend started with PID $!\")",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(.venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000)",
+      "Bash(echo \"backend PID: $!\")",
+      "Bash(curl -s http://localhost:8000/api/v1/health)",
+      "Bash(npm run:*)",
+      "Bash(echo \"frontend PID: $!\")",
+      "Bash(sqlite3 \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/data/state_store.sqlite3\" \".tables\")",
+      "Bash(sqlite3 \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/data/state_store.sqlite3\" \"SELECT COUNT\\(*\\) FROM runtime_state; SELECT * FROM runtime_state LIMIT 3;\")",
+      "Bash(sed -n '69,80p' \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/app/schemas/conversation.py\")",
+      "Bash(sed -n '186,210p' \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/app/schemas/conversation.py\")",
+      "Bash(sqlite3 \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/data/state_store.sqlite3\" \" SELECT key, value FROM runtime_state WHERE key LIKE '%item_catalog%' LIMIT 1;\")",
+      "Bash(sqlite3 \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/data/state_store.sqlite3\" \"SELECT key FROM runtime_state;\")",
+      "Bash(sqlite3 \"/Users/caroline/Applications/Dropbox/Mac/Documents/work/job/huake/projects/voice_bot2/vocust_ai_2/backend/data/state_store.sqlite3\" \"PRAGMA table_info\\(runtime_state\\);\")"
+    ]
+  }
+}

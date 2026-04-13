@@ -1,0 +1,63 @@
+audio:
+  sample_rate: 16000
+  channels: 1
+  chunk_ms: 32
+  input_device: 0
+  output_device: null   # null = system default output
+
+vad:
+  provider: silero
+  threshold: 0.92
+  min_silence_ms: 800
+  post_speech_cooldown_ms: 800  # ms to ignore mic after bot stops speaking (absorb echo/reverb)
+  # Barge-in disabled — without hardware AEC (echo cancellation), the mic
+  # picks up speaker output and the bot interrupts itself.
+  # Set to true when hardware AEC is available (e.g. echo-cancelling mic array).
+  
+  barge_in_enabled: true
+  barge_in_threshold: 0.6
+  barge_in_min_ms: 800
+  barge_in_min_energy: 1500
+  barge_in_warmup_ms: 300
+  barge_in_echo_multiplier: 3.0
+
+qwen_omni:
+  model: "qwen3-omni-flash-realtime" #"qwen3-omni-flash-2025-12-01" # "qwen3.5-omni-flash-realtime" #"qwen-audio-turbo"
+  api_key: "sk-d94724b269264d499ef6c479d720e6f7" #"sk-36a16ddeaf614f4994cf91f5b3b2dfbe"
+  insecure_skip_verify: false
+
+vocust:
+  ws_url: "ws://localhost:8000/api/v1/voice-chat/demo-hotel"
+  reconnect_delay: 2.0
+
+tts:
+  provider: openai_tts
+  api_key: "sk-iocaqrprwymkyrwbfgzhxfziajszdutmdypsvvxhmpclldzh"
+  base_url: "https://api.siliconflow.cn/v1"
+  model: "FunAudioLLM/CosyVoice2-0.5B"
+  voice: "FunAudioLLM/CosyVoice2-0.5B:claire"
+  # wav = stdlib wave header parse, zero subprocess if output_sample_rate matches
+  # the model's native rate. Falls back to ffmpeg automatically on mismatch or
+  # if the provider doesn't support wav. mp3 still works but spawns ffmpeg.
+  response_format: wav
+  # Override speaker output rate to match the TTS model's native sample rate
+  # so wav frames can be handed straight to the audio device. SiliconFlow's
+  # CosyVoice2-0.5B endpoint returns wav at 24000 Hz — keep in sync with the
+  # actual response rate (verify from TTS wav rate mismatch log if provider
+  # changes). Set to null / remove to fall back to audio.sample_rate (ffmpeg
+  # resample but still skip mp3 decode).
+  output_sample_rate: 24000
+  speed: 1.1
+  insecure_skip_verify: false
+
+session:
+  room_number: "1001"   # 固定房间号，接入电话系统后改为动态传入
+
+dictionary:
+  path: knowledge/export-dictionary.xlsx
+
+pipeline:
+  tts_queue_size: 20
+  audio_queue_size: 50
+  soft_split_char_threshold: 50
+  greeting: "您好，我是智能管家小华，很高兴为您服务，请问有什么可以帮您？"

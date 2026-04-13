@@ -1,0 +1,19 @@
+# Audio I/O
+sounddevice
+numpy
+
+# VAD
+torch
+torchaudio
+
+# ASR / Omni
+openai>=1.0.0
+
+# TTS
+pydub
+
+# WebSocket client
+websockets>=12.0
+
+# Config
+pyyaml

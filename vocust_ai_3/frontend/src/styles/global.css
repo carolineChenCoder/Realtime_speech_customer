@@ -1,0 +1,97 @@
+:root {
+  color: #1f2937;
+  background: #f5f8fc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 1280px;
+  font-family:
+    "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(25, 87, 178, 0.08), transparent 30%),
+    linear-gradient(180deg, #f9fbff 0%, #f4f7fb 100%);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.brand-block {
+  padding: 24px 20px 18px;
+}
+
+.top-header {
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  background: rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid #eef2f7;
+  backdrop-filter: blur(10px);
+}
+
+.content-shell {
+  padding: 24px;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.login-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at top left, rgba(25, 87, 178, 0.15), transparent 26%),
+    linear-gradient(135deg, #f2f7ff 0%, #e7eefb 46%, #f8fbff 100%);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(25, 87, 178, 0.12);
+}
+
+.mermaid-shell {
+  width: 100%;
+  min-height: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #fbfdff 0%, #f6f9ff 100%);
+  border: 1px solid #e8eef8;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.mermaid-svg-scroll {
+  width: 100%;
+  max-height: 68vh;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #eef3fb;
+  border-radius: 10px;
+}
+
+.mermaid-svg-canvas {
+  min-width: 960px;
+  padding: 12px;
+}
+
+.mermaid-svg-canvas svg {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  height: auto;
+}

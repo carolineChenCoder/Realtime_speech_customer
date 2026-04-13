@@ -1,0 +1,144 @@
+从端到端延迟、准确率、工程质量、安全四个维度整理，按"收益/代价"粗略排序。
+
+一、延迟（最有感知的优化）
+1. RAG 检索每轮都重算全量 embedding —— 最大的低垂果实
+service.py:1747-1770 里每次查询都会：
+
+把酒店所有已发布 QA 的 dense_text 重新送去算 embedding（本地 BGE 或百炼）
+连 query 也一起编码
+一次咨询就是 O(N+1) 次 embedding 调用。应该：
+
+在 QA 发布 / 更新时预计算并缓存向量（落盘或 Redis，key = qa_id + hash(content)）
+进程内再加一层 LRU
+甚至可以上 FAISS / pgvector，把 top‑k 降到 O(logN)
+这一个改动能把后端 P50 砍掉几百毫秒。
+
+2. 真正的流式 ASR 替代"等完整 VAD 段"
+现在是 pipeline.py:369-376 VAD 完整结束后才把一大段 PCM 送去 DashScope。如果换成 DashScope / FunASR 的流式接口，用户还在说话时就能出部分 transcript，结合 endpointing 能把 ASR 首字延迟从"完整说完再等 1~2s"降到说完立即有结果。
+
+3. TTS：首包而不是等完整合成
+tts_factory.py:41-52 现在是 _call_api 拿到整段 mp3 → ffmpeg 一次性解码 → 切 4096 字节派发。这意味着句子越长、首字延迟越线性放大。改成：
+
+用 CosyVoice 的流式端点（siliconflow 支持 SSE/chunked transfer）
+ffmpeg 改成 stdin→stdout 常驻管道，边收边解，不要 subprocess.run 一次一启
+另外 ffmpeg 进程启动本身就是几十毫秒，每次 TTS 都启一个太浪费（可以常驻或用 soundfile/pydub 内解码）。
+
+4. 垫话机制可以更早
+voice_ws.py:117-150 现在 0.6s 超时才发第一句垫话。但是用户感知上 0.6s 已经是"沉默"了。两个改进：
+
+把垫话的TTS 预合成音频缓存在 Audio2 前端（固定那几十条话），VocustWS 一收到就直接播缓存，不走 TTS 往返
+或者 Audio2 在 ASR 返回 intent 的瞬间就本地播一句短垫话，完全不依赖后端超时
+5. LLM 仲裁/意图改写会阻塞主路径
+service.py:6230-6497 一次 turn 最多会串行调用：
+
+analyze_contextual_user_intent（LLM）
+arbitrate_primary_route_with_llm（LLM）
+generate_consultation_answer_from_context（LLM）
+三个 LLM 串联很贵。优化方向：
+
+前两个其实是路由决策，可以蒸馏成本地小模型或规则 + 分类器（同一条 prompt 产出 intent/改写/仲裁三个字段），合并成一次调用
+或者路由仲裁只在"分数胶着"时触发（现在 _should_run_route_arbitration 已经在做，但门槛可以更严）
+Consultation 答复生成可以流式：DeepSeek 开 stream，后端边收边按标点 flush sentence 事件，前端立刻 TTS。现在是 max_tokens=260 一次性拿完
+6. 同步阻塞代码跑在默认 executor
+_is_speech (pipeline.py:174-178) 每帧 32ms 就要 run_in_executor，抢全局线程池
+run_test_message 整个 voice_ws.py:114 也是 run_in_executor；把后端改成真正的 async def 可以节省上下文切换并允许内部并行调用 LLM
+二、准确率
+7. RAG 只用 top‑1 作为 context
+service.py:4730-4734：
+
+
+contexts = [f"正式问答《{top_chunk.document_name}》：{top_chunk.content}"]
+只喂第一条。对于需要聚合信息的问题（"健身房在哪几点开"可能命中两条 QA）会漏答。应该：
+
+传 top‑3~5，让 LLM 做合并
+相同对象的证据做去重
+或至少在第一条明显低分时再加一条补充
+8. 回声/幻觉防护太依赖字面匹配
+pipeline.py:24-45 的 _ECHO_PROMPT_HINTS、_SHORT_FILLER_TOKENS、_recent_bot_texts 全是写死字符串匹配。遇到 CosyVoice 说的同义句 / 略长句就穿透。改进：
+
+硬件侧上 WebRTC AEC / Speex AEC（Python 有绑定），真正做回声消除，barge_in_echo_multiplier 这种启发式可以扔掉
+或者在 Player 推流时打时间戳，VAD 段拿到后做互相关检测
+9. 单一 3 类意图太粗，交给后端再二次识别有信息损失
+asr_intent.py:27-41 只分 服务/咨询/其他，但 voice_ws.py:106 后端基本不用这个字段做硬路由，只拿来选垫话池子。要么：
+
+前端直接识别细分 intent_code（让 Qwen‑Omni 吃 service_intent 列表）
+要么别在前端识了，省掉一次 LLM 负担，只让它 transcribe；路由全部交给后端
+现在是两边都做，但都不完整。
+
+10. _looks_like_recent_bot_echo 的 28 字硬上限
+pipeline.py:526-537 超过 28 字就直接不判回声。长句的扬声器回声完全没防护。应该用字符级包含率 + 编辑距离，不要硬截。
+
+11. Existence guard 的正则关键词靠酒店配置
+service.py:710-725 这套 existence / alias 词表是 per-hotel 的配置，但真实的"有没有 XXX"的对象数量无穷。可以用 LLM 做一次"答复是否和证据一致"的校验（给它证据 + 答复让它 yes/no），比维护字典鲁棒。
+
+三、工程质量
+12. conversation/service.py 7069 行
+这是最严重的维护问题。按职责拆分：
+
+router.py：_route_new_turn 和所有路由候选打分
+rag.py：_retrieve_qa_chunks_for_query / _rag_consultation_result / 各种 guard
+service_fsm.py：_handle_service_turn / slot 抽取 / queue
+session.py：session store / 持久化 / semantic memory
+extractors.py：_extract_room_number / _extract_delivery_time 等 30+ 个正则函数
+文件过长还会让 Claude / IDE 检索加载都吃力（你这次读都超 256KB 限制）。
+
+13. session / intent store 是全局 dict + json 文件
+intents/service.py:6-67 和 conversation 里的 _session_store 都是进程内 dict，写一次落一次 json。多进程部署会打架，也无法做历史检索。应换成 SQLite（你 backend 里有 alembic，已经有数据库基础了但没用）。
+
+14. 两个 Audio 目录几乎一样
+Audio/ 和 Audio2/ 都有 microphone.py / player.py / models/ 且 main.py 里还跨目录 import (from Audio.models.tts_factory import create_tts) 。这容易走错版本。建议：
+
+删掉老的 Audio/，或明确 Audio2/ 只保留 diff，其它 re-export
+pipeline.py 里从 Audio.microphone import 也应换成 Audio2.microphone
+15. 全局单例 VocustWS + 一把 _lock
+vocust_ws.py:48-49 一把锁串行化所有 chat，还有 _pending_drain 会让下一轮等上一轮 drain 完。单 session 没问题，将来多房间/多用户并发就是瓶颈。每个 hotel/room 起一个 WS，或直接用 HTTP streaming 更简单。
+
+16. Latency 埋点只打日志
+pipeline.py:127-134 有 TurnLatency 但只 logger.info。应该：
+
+导出 Prometheus / OTLP
+分 bucket 做告警（比如 vad_end→first_audio_enqueue p95 > 2s 报警）
+turn_id → TurnLatency 的 dict 清理是 if len > 64 粗暴删最小 key，写成 deque(maxlen=64) 更简洁
+17. 缺少单元测试
+这么多规则路由和 slot 抽取（大量正则），没看到 tests 覆盖（backend/tests/ 里有没有针对 _extract_* 和 _route_new_turn 的 case 值得确认）。每加一条规则就可能打破别的。建议：
+
+给 _route_new_turn 写一组黄金样本（user_message → expected_source/intent/strategy）
+给每个 slot extractor 写边界 case
+四、安全
+18. API key 硬编码
+config.yaml:25 DashScope key
+config.yaml:34 SiliconFlow key
+Qwn3_omni_intent.py:5 还有一把明文 key
+应该全部从 .env / 环境变量读（你已经在 backend/.env 做了，但前端 Audio2 没），并且把历史 git 里泄漏的 key 全部作废重发。
+
+19. insecure_skip_verify 开关在生产要关死
+asr_intent.py:192-200 留了 SSL 跳过选项，默认关但易被误开。
+
+20. WebSocket 无鉴权
+voice_ws.py 的 /voice-chat/{hotel_code} 没有任何 token 校验，谁都能连。至少加一个 ticket query param 或握手阶段 bearer token。
+
+21. SOCKS proxy 绕过是 import 时副作用
+vocust_ws.py:23-25 import 时就修改 os.environ["no_proxy"]。应该挪到初始化函数里，或者通过 websockets 的 connector 参数控制，避免污染整个进程。
+
+五、对话体验
+22. TTS 缓存常见短语
+greeting、垫话池、"好的"、"还有什么可以帮您吗"——这些句子是固定的。Audio2 启动时一次性合成为 PCM 缓存在内存，之后直接播，零延迟，还省 TTS API 费用。
+
+23. 确认/取消判断过粗
+service.py:4806-4818 只是词表包含匹配。"行吧还是算了"这种会被误判。建议在 CONFIRMING 状态下同时喂 LLM 做一次 yes/no/maybe 分类。
+
+24. 服务完成后"还有什么可以帮您吗"可能套娃
+用户说"没了" → state 变 idle，但下轮 user 再说"嗯"可能被当 chitchat，或被垫话打断。可以在 MORE_HELP_ENDING_WORDS 命中后立即 done，并关闭本 session 的主动追问。
+
+25. 多意图 queue 的用户体验
+service.py:6328-6395 的"先答咨询，再逐个执行 service"用 ； 拼接显得机械。应该让 _naturalize_service_reply 统一润色整段，避免硬拼接。
+
+优先级建议
+立刻做：①QA embedding 缓存  ⑱API key 外移  ⑳WS 鉴权  ㉒预合成短语缓存
+
+这周做：③TTS 流式 + ffmpeg 常驻  ⑤consultation 答复 LLM 流式  ⑦RAG top‑k 聚合  ⑫拆分 conversation/service.py
+
+规划做：②流式 ASR  ⑧硬件 AEC 替换启发式  ⑬SQLite 持久化  ⑯telemetry 接入
+
+要不要我挑其中一两个你觉得最痛的点，直接给出改动方案？
+
