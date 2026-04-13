@@ -1,0 +1,23 @@
+# 排除所有 .dylib 文件
+*.dylib
+
+# 排除常见的模型文件格式
+*.onnx
+*.bin
+*.pt
+*.pth
+*.pkl
+*.h5
+*.pb
+*.tflite
+
+# 排除特定文件夹
+models/
+weights/
+checkpoints/
+pretrained/
+
+# 排除其他大文件
+*.zip
+*.tar.gz
+*.rar

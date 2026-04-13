@@ -1,0 +1,13 @@
+# 模型依赖清单
+# 下载地址：https://huggingface.co/...
+
+模型名称: whisper-tiny
+格式: .dylib
+大小: 206.48 MB
+下载地址: https://huggingface.co/openai/whisper-tiny
+MD5: xxxxx
+放置路径: ./models/whisper-tiny.dylib
+
+模型名称: vosk-model-cn
+格式: .onnx
+下载地址: https://alphacephei.com/vosk/models
