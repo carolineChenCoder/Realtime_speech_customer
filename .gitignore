@@ -21,3 +21,12 @@ pretrained/
 *.zip
 *.tar.gz
 *.rar
+
+# Virtual environments
+.venv
+venv
+.venv*/
+venv*/
+env/
+ENV/
+*.venv
